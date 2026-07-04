@@ -1,0 +1,377 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum JobStatus {
+  CREATED
+  QUEUED
+  SCHEDULED
+  CLAIMED
+  RUNNING
+  RETRY_PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+  DEAD_LETTER
+}
+
+enum BackoffType {
+  CONSTANT
+  LINEAR
+  EXPONENTIAL
+}
+
+enum WorkerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum QueueState {
+  ACTIVE
+  PAUSED
+  DRAINING
+  DISABLED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  PAUSE
+  RESUME
+  RETRY
+  CANCEL
+}
+
+model User {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String       @unique
+  passwordHash String
+  firstName    String?
+  lastName     String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  deletedAt    DateTime?
+  sessions     Session[]
+  memberships  Membership[]
+  auditLogs    AuditLog[]
+
+  @@map("User")
+}
+
+model Session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @db.Uuid
+  token     String   @unique
+  userAgent String?
+  ipAddress String?
+  isRevoked Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("Session")
+}
+
+model Organization {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  slug        String       @unique
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deletedAt   DateTime?
+  memberships Membership[]
+  projects    Project[]
+  auditLogs   AuditLog[]
+
+  @@map("Organization")
+}
+
+model Membership {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @db.Uuid
+  userId         String       @db.Uuid
+  role           Role         @default(MEMBER)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("Membership")
+}
+
+model Project {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @db.Uuid
+  name           String
+  slug           String
+  description    String?
+  status         ProjectStatus  @default(ACTIVE)
+  metadata       Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  queues         Queue[]
+  retryPolicies  RetryPolicy[]
+  jobs           Job[]
+  batches        Batch[]
+  cronSchedules  CronSchedule[]
+  workers        Worker[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, status])
+  @@map("Project")
+}
+
+model Queue {
+  id                   String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId            String         @db.Uuid
+  name                 String
+  description          String?
+  concurrencyLimit     Int            @default(10)
+  priority             Int            @default(0)
+  maxRetries           Int            @default(3)
+  visibilityTimeout    Int            @default(30)
+  pollingInterval      Int            @default(1000)
+  isDefault            Boolean        @default(false)
+  metadata             Json?
+  isPaused             Boolean        @default(false)
+  state                QueueState     @default(ACTIVE)
+  defaultRetryPolicyId String?        @db.Uuid
+  version              Int            @default(1)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  project              Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  defaultRetryPolicy   RetryPolicy?   @relation(name: "QueueDefaultRetryPolicy", fields: [defaultRetryPolicyId], references: [id], onDelete: SetNull)
+  jobs                 Job[]
+  cronSchedules        CronSchedule[]
+  metrics              QueueMetrics?
+
+  @@unique([projectId, name])
+  @@map("Queue")
+}
+
+model QueueMetrics {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  queueId          String   @unique @db.Uuid
+  queuedJobs       Int      @default(0)
+  runningJobs      Int      @default(0)
+  completedJobs    Int      @default(0)
+  failedJobs       Int      @default(0)
+  retriedJobs      Int      @default(0)
+  throughput       Float    @default(0.0)
+  avgExecutionTime Float    @default(0.0)
+  updatedAt        DateTime @updatedAt
+  queue            Queue    @relation(fields: [queueId], references: [id], onDelete: Cascade)
+
+  @@map("QueueMetrics")
+}
+
+model RetryPolicy {
+  id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId         String      @db.Uuid
+  name              String
+  maxAttempts       Int         @default(3)
+  backoffType       BackoffType @default(EXPONENTIAL)
+  backoffDelayMs    Int         @default(1000)
+  maxBackoffDelayMs Int         @default(60000)
+  backoffMultiplier Float       @default(2.0)
+  version           Int         @default(1)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  project           Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  jobs              Job[]
+  queues            Queue[]     @relation(name: "QueueDefaultRetryPolicy")
+
+  @@unique([projectId, name])
+  @@map("RetryPolicy")
+}
+
+model Job {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String           @db.Uuid
+  queueId         String           @db.Uuid
+  batchId         String?          @db.Uuid
+  retryPolicyId   String?          @db.Uuid
+  cronScheduleId  String?          @db.Uuid
+  name            String           @default("default")
+  description     String?
+  idempotencyKey  String?
+  priority        Int              @default(0)
+  payload         Json
+  delay           Int              @default(0)
+  status          JobStatus        @default(QUEUED)
+  runAt           DateTime         @default(now())
+  leaseExpiresAt  DateTime?
+  lastWorkerId    String?          @db.Uuid
+  metadata        Json?
+  tags            String[]         @default([])
+  version         Int              @default(1)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  queue           Queue            @relation(fields: [queueId], references: [id], onDelete: Restrict)
+  batch           Batch?           @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  retryPolicy     RetryPolicy?     @relation(fields: [retryPolicyId], references: [id], onDelete: SetNull)
+  cronSchedule    CronSchedule?    @relation(fields: [cronScheduleId], references: [id], onDelete: SetNull)
+  executions      JobExecution[]
+  deadLetterQueue DeadLetterQueue?
+
+  @@unique([projectId, idempotencyKey])
+  @@index([status, runAt])
+  @@index([status, priority, runAt])
+  @@index([queueId, status])
+  @@index([batchId])
+  @@index([leaseExpiresAt])
+  @@index([lastWorkerId])
+  @@map("Job")
+}
+
+model Batch {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String   @db.Uuid
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  jobs      Job[]
+
+  @@index([projectId])
+  @@map("Batch")
+}
+
+model CronSchedule {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId      String   @db.Uuid
+  queueId        String   @db.Uuid
+  name           String
+  cronExpression String
+  nextRunAt      DateTime
+  payload        Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  queue          Queue    @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  jobs           Job[]
+
+  @@unique([projectId, name])
+  @@index([nextRunAt])
+  @@map("CronSchedule")
+}
+
+model Worker {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String            @db.Uuid
+  name            String
+  ipAddress       String
+  status          WorkerStatus      @default(ACTIVE)
+  lastHeartbeatAt DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  project         Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  executions      JobExecution[]
+  heartbeats      WorkerHeartbeat[]
+
+  @@index([projectId])
+  @@index([status, lastHeartbeatAt])
+  @@map("Worker")
+}
+
+model WorkerHeartbeat {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workerId    String   @db.Uuid
+  heartbeatAt DateTime @default(now())
+  cpuUsage    Float?
+  memoryUsage Float?
+  activeJobs  Int      @default(0)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  worker      Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId, heartbeatAt])
+  @@map("WorkerHeartbeat")
+}
+
+model JobExecution {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId      String    @db.Uuid
+  workerId   String?   @db.Uuid
+  attempt    Int
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  status     JobStatus
+  error      String?
+  createdAt  DateTime  @default(now())
+  job        Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  worker     Worker?   @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  logs       JobLog[]
+
+  @@index([jobId])
+  @@index([workerId])
+  @@map("JobExecution")
+}
+
+model JobLog {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobExecutionId String       @db.Uuid
+  level          String
+  message        String
+  timestamp      DateTime     @default(now())
+  execution      JobExecution @relation(fields: [jobExecutionId], references: [id], onDelete: Cascade)
+
+  @@index([jobExecutionId])
+  @@map("JobLog")
+}
+
+model AuditLog {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @db.Uuid
+  userId         String?      @db.Uuid
+  action         AuditAction
+  entityName     String
+  entityId       String
+  details        Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([userId])
+  @@index([entityName, entityId])
+  @@map("AuditLog")
+}
+
+model DeadLetterQueue {
+  id      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId   String   @unique @db.Uuid
+  reason  String
+  movedAt DateTime @default(now())
+  job     Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([movedAt])
+  @@map("DeadLetterQueue")
+}

@@ -1,0 +1,1 @@
+{"version":3,"file":"claim.d.ts","sourceRoot":"","sources":["claim.ts"],"names":[],"mappings":"AACA,OAAO,EAAE,GAAG,EAAa,MAAM,gBAAgB,CAAC;AAEhD,qBAAa,UAAU;IACR,KAAK,CAChB,OAAO,EAAE,MAAM,EACf,QAAQ,EAAE,MAAM,EAChB,KAAK,EAAE,MAAM,EACb,oBAAoB,EAAE,MAAM,GAC3B,OAAO,CAAC,GAAG,EAAE,CAAC;CA2ClB"}

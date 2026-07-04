@@ -1,0 +1,23 @@
+{
+  "name": "worker",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "database": "*",
+    "dotenv": "^16.3.1",
+    "pino": "^8.16.2",
+    "shared-types": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^20.9.0",
+    "pino-pretty": "^10.2.3",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.2.2"
+  }
+}

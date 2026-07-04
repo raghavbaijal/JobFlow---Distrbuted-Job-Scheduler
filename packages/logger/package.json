@@ -1,0 +1,16 @@
+{
+  "name": "logger",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "pino": "^8.16.2"
+  },
+  "devDependencies": {
+    "pino-pretty": "^10.2.3",
+    "typescript": "^5.3.3"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "name": "distributed-job-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enterprise-grade Distributed Job Scheduler Core Engine",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,worker -c blue,green \"npm run dev:api\" \"npm run dev:worker\"",
+    "build": "tsc --build",
+    "typecheck": "tsc --build",
+    "clean": "rimraf dist packages/config/dist packages/contracts/dist packages/database/dist packages/events/dist packages/logger/dist packages/shared/dist apps/api/dist apps/worker/dist apps/dashboard/dist node_modules",
+    "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
+    "db:generate": "npm run --workspace=packages/database generate",
+    "db:migrate": "npm run --workspace=packages/database migrate",
+    "db:seed": "npm run --workspace=packages/database seed",
+    "dev:api": "npm run --workspace=apps/api dev",
+    "dev:worker": "npm run --workspace=apps/worker dev",
+    "dev:dashboard": "npm run --workspace=apps/dashboard dev",
+    "build:packages": "npm run build --workspaces --if-present",
+    "build:api": "npm run --workspace=apps/api build",
+    "build:worker": "npm run --workspace=apps/worker build",
+    "build:dashboard": "npm run --workspace=apps/dashboard build",
+    "lint": "eslint . --ext .ts,.tsx",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+    "test": "npm run test --workspace=apps/api && npm run test --workspace=apps/dashboard",
+    "test:dashboard": "npm run test --workspace=apps/dashboard",
+    "test:watch": "npm run test --workspace=apps/api -- --watch"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.5",
+    "@typescript-eslint/eslint-plugin": "^6.14.0",
+    "@typescript-eslint/parser": "^6.14.0",
+    "concurrently": "^8.2.2",
+    "cross-env": "^7.0.3",
+    "dotenv-cli": "^7.3.0",
+    "eslint": "^8.55.0",
+    "prettier": "^3.1.1",
+    "rimraf": "^5.0.5",
+    "tsx": "^4.6.2",
+    "typescript": "^5.3.3",
+    "uri-js": "^4.4.1",
+    "vitest": "^1.0.4"
+  }
+}

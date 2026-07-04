@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: scheduler_db
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_DB: scheduler_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d scheduler_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: scheduler_api
+    ports:
+      - '4000:4000'
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DATABASE_URL: "postgresql://postgres:root@db:5432/scheduler_db?schema=public"
+      JWT_SECRET: "docker-secret-jwt-token-signing-key"
+      REFRESH_SECRET: "docker-secret-refresh-token-signing-key"
+      CORS_ORIGIN: "http://localhost:5173"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    container_name: scheduler_worker
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: "postgresql://postgres:root@db:5432/scheduler_db?schema=public"
+      PROJECT_ID: "c97cd1cd-7495-4d15-9888-3185d192e6ad"
+      QUEUE_ID: "a1e48523-97e2-4aa7-98e9-403c7e761ae8"
+      CONCURRENCY: 5
+      POLLING_INTERVAL_MS: 1000
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
